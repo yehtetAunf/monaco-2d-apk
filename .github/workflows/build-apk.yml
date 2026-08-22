@@ -25,24 +25,35 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Find and unzip Android project
+      - name: Unzip Android project
         run: |
-          ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
+          OUTER_ZIP=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
 
-          if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: No ZIP file found in repository root"
-            ls -la
+          if [ -z "$OUTER_ZIP" ]; then
+            echo "ERROR: No outer ZIP found"
             exit 1
           fi
 
-          echo "Using ZIP: $ZIP_FILE"
-
           rm -rf android-project
           mkdir -p android-project
-          unzip -o "$ZIP_FILE" -d android-project
 
-          echo "Extracted files:"
-          find android-project -maxdepth 6 -type f | sort
+          echo "Outer ZIP: $OUTER_ZIP"
+          unzip -o "$OUTER_ZIP" -d android-project
+
+          INNER_ZIP=$(find android-project -type f -iname "Monaco2D_Android.zip" | head -n 1)
+
+          if [ -n "$INNER_ZIP" ]; then
+            echo "Inner ZIP found: $INNER_ZIP"
+
+            mkdir -p android-project-inner
+            unzip -o "$INNER_ZIP" -d android-project-inner
+
+            rm -rf android-project
+            mv android-project-inner android-project
+          fi
+
+          echo "Extracted project:"
+          find android-project -maxdepth 8 -type f | sort
 
       - name: Build APK
         run: |
@@ -50,12 +61,13 @@ jobs:
 
           if [ -z "$BUILD_FILE" ]; then
             echo "ERROR: build.gradle not found"
-            find android-project -maxdepth 6 -type f | sort
+            find android-project -maxdepth 8 -type f | sort
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$BUILD_FILE")
-          echo "Project directory: $PROJECT_DIR"
+
+          echo "Android project: $PROJECT_DIR"
 
           cd "$PROJECT_DIR"
           gradle assembleDebug --no-daemon
